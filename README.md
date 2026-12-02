@@ -186,6 +186,30 @@ const lambda = FunctionBuilder.create(stack, "get-metadata")
 
 See the documentation for more information.
 
+### Errors in logs
+
+Pass the error object itself to `error`, not its message. When a log call at level INFO, WARN or ERROR is given an
+`error`, `DtLogger` writes these fields (OpenTelemetry names):
+
+| Field | Purpose and value |
+| --- | --- |
+| `error_type` | OpenTelemetry `error.type`: classifies the failure for grouping and alerting. Defaults to the name of an `Error` (e.g. `TypeError`), or `_OTHER` for other values. Can be set explicitly with `customError_type` (`WIDE_CONTEXT.ERROR_TYPE`) |
+| `exception.type` | The name of the thrown `Error`. Missing when the value is not an `Error` |
+| `exception.message` | The message of an `Error`, a string as is, other values as JSON. Values that JSON cannot write (e.g. a BigInt or a circular object) are written with Node `util.inspect` |
+| `exception.stacktrace` | The given `stack`, otherwise the stack of an `Error` |
+
+For a normal `Error`, `error_type` and `exception.type` have the same value. They differ when the failure is not an `Error`, when a custom `error_type` is supplied, or when an HTTP response status code is used as `error.type`.
+
+The fields `error` and `stack` are no longer written, use `exception.message` and `exception.stacktrace` in log
+searches and alarms instead. `error_type` will later be renamed to `error.type`, which can only be done when no
+application writes the `error` field anymore.
+
+```ts
+logger.error({ method: "Mqtt.send", error });                                 // error_type=TypeError
+logger.error({ method: "Mqtt.send", error, customError_type: "mqtt_send" });  // error_type=mqtt_send
+logger.error({ method: "Mqtt.send", error: "No RTTI data", customError_type: "rtti_not_found" });
+```
+
 ### HTTP request logging
 
 `HttpLogger` (`dist/aws/runtime/logging/http-logger`) writes one info log per outbound HTTP request attempt. The
@@ -200,7 +224,9 @@ field names follow OpenTelemetry where possible (the `custom` prefix is removed 
 | `http.client.request.duration` | Duration of the attempt in seconds |
 | `http.response.body.size` | From the `content-length` header, missing when unknown |
 | `http.request.resend_count` | 1 for the first retry, 2 for the second etc. Missing for the first attempt (OpenTelemetry: set if and only if the request was retried) |
-| `error_type` | OpenTelemetry `error.type`: the error name when no response was received (e.g. `TypeError`), or the status code of a status of 400 or more (e.g. `503`). Missing on success |
+| `error_type` | OpenTelemetry `error.type`: classifies the failure. It is the error name (e.g. `TypeError`), `_OTHER` for non-`Error` values, or the HTTP status code when a response with status 400 or more is received (e.g. `503`). Missing on success |
+| `exception.type` | The name of the thrown `Error` when no response was received. Missing when the value is not an `Error` or the failure is an HTTP status |
+| `exception.message` | The message of the error when no response was received. The stack trace is not logged |
 | `outcome` | `success` or `error` of this attempt, the same as whether `error_type` is set |
 
 Fields without a value are left out. The outcome of a request is the outcome of its last attempt.

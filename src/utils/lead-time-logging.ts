@@ -26,6 +26,8 @@ export function logLeadTime(
       customLeadTime: true,
       customName: name,
       customTarget: target,
+      // TODO: Pass duration in seconds instead once the OpenSearch monitors and dashboards use duration
+      // (DtLogger writes it from tookMs).
       tookMs,
     });
   } catch (error) {

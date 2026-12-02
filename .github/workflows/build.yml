@@ -67,6 +67,39 @@ jobs:
         with:
           path: madge/
 
+      # deploy-pages can fail when the uploaded artifact is not yet visible.
+      # See https://github.com/actions/deploy-pages/issues/451
+      - name: Wait for Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          delay=2
+          for attempt in {1..6}; do
+            if artifacts=$(curl --connect-timeout 5 --max-time 10 --fail-with-body --silent --show-error \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages&per_page=100"); then
+              if jq -e '.artifacts | any(.[]; .name == "github-pages" and (.expired | not))' <<< "$artifacts" > /dev/null; then
+                echo "Pages artifact is available."
+                exit 0
+              fi
+            else
+              echo "Failed to query GitHub Actions artifacts (attempt $attempt/6)." >&2
+            fi
+
+            if [ "$attempt" -eq 6 ]; then
+              echo "Pages artifact could not be confirmed after $attempt attempts." >&2
+              exit 1
+            fi
+
+            echo "Pages artifact is not visible yet or the API request failed; retrying in ${delay}s (attempt $attempt/6)."
+            sleep "$delay"
+            delay=$((delay * 2))
+            if [ "$delay" -gt 30 ]; then
+              delay=30
+            fi
+          done
+
       - name: Publish report
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

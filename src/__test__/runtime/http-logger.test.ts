@@ -40,7 +40,7 @@ describe("HttpLogger", () => {
       [WIDE_CONTEXT.TRACE_ID]: "trace-123",
       [WIDE_CONTEXT.HTTP_KEYS.URL]: "https://example.test/visits/1",
       [WIDE_CONTEXT.HTTP_KEYS.URL_TEMPLATE]: "/visits/{id}",
-      [WIDE_CONTEXT.HTTP_KEYS.ERROR_TYPE]: undefined,
+      [WIDE_CONTEXT.ERROR_TYPE]: undefined,
       [WIDE_CONTEXT.HTTP_KEYS.STATUS_CODE]: 200,
       [WIDE_CONTEXT.HTTP_KEYS.DURATION]: 1.25,
       [WIDE_CONTEXT.HTTP_KEYS.CONTENT_LENGTH]: 512,
@@ -120,7 +120,9 @@ describe("HttpLogger", () => {
       expect.objectContaining({
         method: "HttpLogger.logStatus",
         [WIDE_CONTEXT.CONTEXT]: "test",
-        [WIDE_CONTEXT.HTTP_KEYS.ERROR_TYPE]: "TypeError",
+        [WIDE_CONTEXT.ERROR_TYPE]: "TypeError",
+        [WIDE_CONTEXT.EXCEPTION_TYPE]: "TypeError",
+        [WIDE_CONTEXT.EXCEPTION_MESSAGE]: "request failed",
       }),
     );
     expect(Object.keys(infoSpy.mock.lastCall?.[0] ?? {})).not.toContain(
@@ -129,26 +131,36 @@ describe("HttpLogger", () => {
   });
 
   test.each([
-    ["string error", "Connection refused"],
-    ["unknown error", { reason: "Connection refused" }],
-  ])("classifies %s", (_description, error) => {
-    const infoSpy = vi
-      .spyOn(logger, "info")
-      .mockImplementation(() => undefined);
-    const httpLogger = new HttpLogger({
-      context: "Test",
-      url: "https://example.test",
-    });
+    ["string error", "Connection refused", "Connection refused"],
+    [
+      "unknown error",
+      { reason: "Connection refused" },
+      '{"reason":"Connection refused"}',
+    ],
+  ])(
+    "classifies %s as _OTHER and logs its message",
+    (_description, error, message) => {
+      const infoSpy = vi
+        .spyOn(logger, "info")
+        .mockImplementation(() => undefined);
+      const httpLogger = new HttpLogger({
+        context: "Test",
+        url: "https://example.test",
+      });
 
-    httpLogger.logError(error);
+      httpLogger.logError(error);
 
-    expect(infoSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        [WIDE_CONTEXT.HTTP_KEYS.ERROR_TYPE]:
-          typeof error === "string" ? error : "Unknown",
-      }),
-    );
-  });
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          [WIDE_CONTEXT.ERROR_TYPE]: "_OTHER",
+          [WIDE_CONTEXT.EXCEPTION_MESSAGE]: message,
+        }),
+      );
+      expect(Object.keys(infoSpy.mock.lastCall?.[0] ?? {})).not.toContain(
+        WIDE_CONTEXT.EXCEPTION_TYPE,
+      );
+    },
+  );
 
   test("leaves out the fields without a value, also resend count of the first attempt", () => {
     const infoSpy = vi
@@ -186,7 +198,7 @@ describe("HttpLogger", () => {
     expect(infoSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         [WIDE_CONTEXT.HTTP_KEYS.STATUS_CODE]: 503,
-        [WIDE_CONTEXT.HTTP_KEYS.ERROR_TYPE]: "503",
+        [WIDE_CONTEXT.ERROR_TYPE]: "503",
         [WIDE_CONTEXT.HTTP_KEYS.RESEND_COUNT]: 2,
         [WIDE_CONTEXT.OUTCOME.KEY]: WIDE_CONTEXT.OUTCOME.VALUE_ERROR,
       }),
@@ -214,7 +226,7 @@ describe("HttpLogger", () => {
     expect(infoSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         [WIDE_CONTEXT.HTTP_KEYS.DURATION]: 0.2,
-        [WIDE_CONTEXT.HTTP_KEYS.ERROR_TYPE]: "TypeError",
+        [WIDE_CONTEXT.ERROR_TYPE]: "TypeError",
         [WIDE_CONTEXT.HTTP_KEYS.RESEND_COUNT]: 1,
         [WIDE_CONTEXT.OUTCOME.KEY]: WIDE_CONTEXT.OUTCOME.VALUE_ERROR,
       }),

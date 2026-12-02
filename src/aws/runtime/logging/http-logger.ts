@@ -1,5 +1,10 @@
 import { isUndefined, omitBy, snakeCase } from "es-toolkit";
 import type { LoggerMethodType } from "./dt-logger.js";
+import {
+  errorTypeOf,
+  exceptionMessageOf,
+  exceptionTypeOf,
+} from "./dt-logger.js";
 import { logger } from "./dt-logger-default.js";
 import { WIDE_CONTEXT } from "./wide-context.js";
 
@@ -94,9 +99,9 @@ export class HttpLogger {
   /**
    * Records a failed request and writes the request log entry.
    *
-   * Errors are represented by their name, strings are kept as-is, and
-   * other values are recorded as `Unknown`. Since no response was received,
-   * the status code is left undefined.
+   * Errors are represented by their name and other values, also strings, as
+   * `_OTHER`. The message of the error is written as `exception.message`, the stack trace is left out.
+   * Since no response was received, the status code is left undefined.
    */
   logError(
     error: unknown,
@@ -106,19 +111,11 @@ export class HttpLogger {
       readonly resendCount?: number;
     },
   ): void {
-    let errorType: string;
-
-    if (typeof error === "string") {
-      errorType = error;
-    } else if (error instanceof Error) {
-      errorType = error.name;
-    } else {
-      errorType = "Unknown";
-    }
-
     this.logStatus({
       endTime: options?.endTime ?? Date.now(),
-      errorType,
+      errorType: errorTypeOf(error),
+      exceptionType: exceptionTypeOf(error),
+      exceptionMessage: exceptionMessageOf(error),
       resendCount: options?.resendCount,
     });
   }
@@ -128,6 +125,8 @@ export class HttpLogger {
     statusCode?: number;
     contentLength?: number;
     errorType?: string;
+    exceptionType?: string;
+    exceptionMessage?: string;
     resendCount?: number;
   }): void {
     // OpenTelemetry error.type: the error, or the status code of an HTTP error status. Not set on success.
@@ -144,7 +143,9 @@ export class HttpLogger {
         [WIDE_CONTEXT.CONTEXT]: this._context,
         [WIDE_CONTEXT.HTTP_KEYS.URL]: this._url,
         [WIDE_CONTEXT.HTTP_KEYS.URL_TEMPLATE]: this._urlTemplate,
-        [WIDE_CONTEXT.HTTP_KEYS.ERROR_TYPE]: errorType,
+        [WIDE_CONTEXT.ERROR_TYPE]: errorType,
+        [WIDE_CONTEXT.EXCEPTION_TYPE]: parameters.exceptionType,
+        [WIDE_CONTEXT.EXCEPTION_MESSAGE]: parameters.exceptionMessage,
         [WIDE_CONTEXT.HTTP_KEYS.STATUS_CODE]: parameters.statusCode,
         [WIDE_CONTEXT.HTTP_KEYS.DURATION]:
           (parameters.endTime - this._startTime) / 1000,
