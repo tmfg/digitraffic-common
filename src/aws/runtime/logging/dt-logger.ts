@@ -79,7 +79,7 @@ export interface LoggableType extends CustomParams {
    * Amount of time some operation took in milliseconds, optional.
    *
    * TODO: Remove when the OpenSearch monitors and dashboards use `duration` (written from this in seconds),
-   * e.g. the mqtt-time >= 20000 monitor and the lead time charts.
+   * e.g. the AFIR lead time monitors and charts.
    */
   tookMs?: number;
   /**
