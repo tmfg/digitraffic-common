@@ -74,15 +74,10 @@ and has a 7-day cooldown defined in [.npmrc](.npmrc).
    If vulnerabilities are reported in transitive dependencies, add or update overrides in
    `package.json` and/or exclusions in `.npmrc`.
 
-3. **Check if existing overrides can be removed** — existing overrides may no longer be needed if upstream dependencies
-   now pull in a safe version. Test each override by temporarily removing it, reinstalling, and re-running `pnpm audit`:
-   ```bash
-   # Remove the override from package.json, then do a fresh resolution:
-   rm -rf node_modules pnpm-lock.yaml && pnpm install
-   pnpm audit
-   ```
-   If no vulnerabilities are reported, the override is no longer needed — keep it removed. If vulnerabilities reappear,
-   restore the override. See [DEPENDENCY_OVERRIDES.md](./DEPENDENCY_OVERRIDES.md) for details.
+3. **Check if existing overrides can be removed** — check that every requested range excludes vulnerable versions,
+   or that a safe direct pin satisfies all peer ranges when upstream packages list it only as a peer. A clean
+   `pnpm audit` after removing the override is not enough on its own, because it only reflects the versions pnpm picked
+   today. See [Removing an Existing Override](./DEPENDENCY_OVERRIDES.md#removing-an-existing-override) for the steps.
 
 4. **Build and test:**
    ```bash
